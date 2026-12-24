@@ -49,6 +49,35 @@ The demonstration covers:
 
 ---
 
+## Project Demonstration
+
+A video walkthrough of the AI Tutor application is available below for teachers, evaluators, and project reviewers.
+
+**🎥 [AI Tutor – Live Website Demonstration](https://drive.google.com/file/d/1n1Jdg8tFcwegGGpr3tTIle-QMGn0jz72/view?usp=drive_link)**
+
+The demonstration covers:
+
+- PDF uploading and document indexing.
+- AI-powered question answering using uploaded study material.
+- Retrieval of relevant information with page references.
+- Source inspection and diagram exploration through the Context panel.
+- Suggested study questions and chat history.
+- Handling of questions that are outside the uploaded document.
+
+**Note:** The application runs locally using Python, FastAPI, and Ollama. The demonstration video provides a walkthrough of its functionality.
+
+---
+
+## Sample Study Document
+
+`Sound.pdf` is used as a sample document for testing the PDF upload,
+document indexing, question answering, and source retrieval features.
+
+To test the application, upload the PDF through the AI Tutor interface
+after starting the local server.
+
+---
+
 ## 2. RAG Pipeline Explanation
 
 ### Ingest Flow (`POST /upload`)

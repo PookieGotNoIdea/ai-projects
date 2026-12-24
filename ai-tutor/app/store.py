@@ -33,3 +33,18 @@ def load(topic_id):
     obj = (chunks, np.load(os.path.join(d, "vectors.npy")))
     _cache[topic_id] = obj
     return obj
+
+
+def save_suggestions(topic_id: str, questions: list[str]):
+    d = tdir(topic_id)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "suggestions.json"), "w") as f:
+        json.dump(questions, f)
+
+
+def load_suggestions(topic_id: str):
+    p = os.path.join(tdir(topic_id), "suggestions.json")
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)

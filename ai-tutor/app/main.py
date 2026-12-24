@@ -101,3 +101,23 @@ def list_images(topic_id: str):
     if t is None:
         raise HTTPException(404, "Unknown topicId")
     return [{**i, "url": f"/static/images/{i['filename']}"} for i in IMAGES]
+
+
+@app.get("/suggestions/{topic_id}")
+def get_suggestions(topic_id: str):
+    try:
+        t = store.load(topic_id)
+    except ValueError:
+        raise HTTPException(400, "Invalid topicId")
+    if t is None:
+        raise HTTPException(404, "Unknown topicId")
+    cached = store.load_suggestions(topic_id)
+    if cached is not None:
+        return {"topicId": topic_id, "questions": cached}
+    chunks, _ = t
+    try:
+        questions = rag.suggest_questions(chunks, n=3)
+    except llm.OllamaError as e:
+        raise HTTPException(503, str(e))
+    store.save_suggestions(topic_id, questions)
+    return {"topicId": topic_id, "questions": questions}
