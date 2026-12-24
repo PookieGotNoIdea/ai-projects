@@ -28,6 +28,26 @@ uvicorn app.main:app --reload
 Open `http://127.0.0.1:8000` in your browser, upload `Sound.pdf`, and ask questions. Interactive API docs are available at `http://127.0.0.1:8000/docs`.
 
 ---
+## Project Demonstration
+
+A video walkthrough of the AI Tutor application is available below for project reviewers and teachers.
+
+**🎥 AI Tutor – Live Website Demonstration**
+
+[Watch the AI Tutor Demonstration](https://drive.google.com/file/d/1n1Jdg8tFcwegGGpr3tTIle-QMGn0jz72/view?usp=drive_link)
+
+The demonstration covers:
+
+- PDF uploading and document indexing.
+- AI-powered question answering using uploaded study material.
+- Retrieval of relevant information with page references.
+- Source inspection and diagram exploration through the Context panel.
+- Suggested study questions and chat history.
+- Handling of questions that are outside the uploaded document.
+
+**Note:** The application runs locally using Python, FastAPI, and Ollama. The demonstration video provides a walkthrough of its functionality.
+
+---
 
 ## 2. RAG Pipeline Explanation
 
