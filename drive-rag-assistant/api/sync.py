@@ -8,7 +8,11 @@ from search import store
 def sync():
     old, new = store.load(), {}
     report = {"indexed": [], "unchanged": [], "skipped": [], "removed": []}
-    excluded = {x.strip().lower() for x in os.getenv("EXCLUDE_FOLDERS", "Restricted,Archive").split(",")}
+    excluded = {
+        x.strip().lower()
+        for x in os.getenv("EXCLUDE_FOLDERS", "Restricted,Archive").split(",")
+        if x.strip()
+    }
     for f in gdrive.list_files(os.environ["DRIVE_FOLDER_ID"]):
         name, fid = f["name"], f["id"]
         if excluded & set(f["folder"].lower().split("/")):

@@ -1,5 +1,5 @@
 import os, pickle
-import faiss, numpy as np
+import numpy as np
 
 PATH = "data/index.pkl"
 
@@ -20,6 +20,7 @@ def search(docs, query_vec, k=5, file_name=None):
             for c, v in zip(d["chunks"], d["vectors"])]
     if not rows:
         return []
+    import faiss
     vecs = np.array([r[2] for r in rows], dtype="float32")
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs)

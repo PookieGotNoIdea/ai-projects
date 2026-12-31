@@ -7,3 +7,7 @@ __pycache__/
 nimbus_sample_data/
 nimbus_sample_data.zip
 *.pdf
+
+drive-rag-backup*.zip
+frontend/dist/
+frontend/node_modules/

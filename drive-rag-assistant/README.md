@@ -1,46 +1,97 @@
 # Drive RAG Assistant
-Ask questions about the documents in a Google Drive folder.
+
+A local AI-powered knowledge workspace that indexes documents from a Google Drive folder and answers questions grounded in those documents with source citations.
 
 ## Architecture
-Drive (`connectors/`) -> parse and chunk (`processing/`) -> MiniLM embeddings (`embedding/`)
--> FAISS (`search/`) -> LLM answer with sources (`api/`).
-Sync is incremental. `Restricted` and `Archive` folders are not indexed.
 
-## Setup
-1. In Google Cloud, enable the Drive API, create a service account and download its JSON key as `service_account.json`.
+1. **Google Drive Connector (`connectors/gdrive.py`)**: Authenticates via a Google service account (`GOOGLE_APPLICATION_CREDENTIALS`) and recursively lists non-trashed files in `DRIVE_FOLDER_ID`.
+2. **Parsing & Chunking (`processing/parser.py`, `processing/chunker.py`)**: Extracts text from PDFs (`pdfplumber`), Google Docs (`text/plain` export), DOCX (`python-docx`), and TXT files; normalizes whitespace; and packs whole lines into ~800-character chunks with ~150-character overlap.
+3. **Embeddings (`embedding/embedder.py`)**: Encodes chunks (prefixed with their `file_name`) and queries into 384-dimensional normalized vectors using `SentenceTransformer("all-MiniLM-L6-v2")`.
+4. **Vector Search (`search/store.py`)**: Stores document records in `data/index.pkl` (written atomically) and runs cosine-similarity search via `faiss.IndexFlatIP`, with optional exact `file_name` filtering.
+5. **API & LLM Answer Layer (`api/main.py`, `api/rag.py`, `api/sync.py`)**: Serves the compiled React frontend and exposes the FastAPI endpoints; `POST /ask` sends top-5 numbered excerpts to Gemini (via `LLM_BASE_URL` / `LLM_MODEL`), maps `[n]` citations back to source filenames, and refuses unsupported questions.
+
+`Restricted` and `Archive` folders are excluded from indexing by default (`EXCLUDE_FOLDERS`).
+
+## Frontend Workspace
+
+The React + Vite + Tailwind CSS v4 frontend (`frontend/`) is compiled to `frontend/dist/` and served directly by FastAPI at `http://127.0.0.1:8000`:
+
+- **Chat Workspace (Ask Questions)**: Conversational Q&A interface with `localStorage` chat history (`New Chat`, `Recent Chats`, delete), grounded suggested questions, Markdown answer rendering, optional exact `file_name` scope filter, and source document cards.
+- **Knowledge Base**: Document inventory powered by `GET /api/documents`, with filename/folder search, folder filter, document counts, and manual `POST /sync-drive` trigger.
+- **Settings**: Displays backend connection status, indexed document/folder counts (`GET /api/dashboard`), and server-side folder exclusion rules.
+
+## Setup & Run
+
+1. In Google Cloud, enable the Drive API, create a service account, and download its JSON key as `service_account.json`.
 2. Share your Drive folder with the service account's email (Viewer).
-3. `cp .env.example .env` and fill it in (folder ID is the last part of the folder URL).
-4. `python3 -m venv venv && source venv/bin/activate && pip install -r requirements.txt`
-5. `uvicorn api.main:app --reload`, then open http://127.0.0.1:8000/docs
+3. `cp .env.example .env` and fill in `GOOGLE_APPLICATION_CREDENTIALS`, `DRIVE_FOLDER_ID`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`.
+4. Create and activate the Python virtual environment:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   ```
+5. Build the frontend (rebuild whenever frontend source files change):
+   ```bash
+   cd frontend && npm install && npm run build && cd ..
+   ```
+6. Start the integrated FastAPI server:
+   ```bash
+   uvicorn api.main:app --reload
+   ```
+7. Open `http://127.0.0.1:8000` (interactive API docs at `http://127.0.0.1:8000/docs`).
 
 Tested with Python 3.15.3 and `LLM_MODEL=gemini-3.5-flash-lite`.
 
 ## API
-- `POST /sync-drive`: returns `indexed`, `unchanged`, `skipped` (with reasons) and `removed`.
-- `POST /ask`: `{"query": "...", "file_name": "optional filter"}`, returns `answer` and `sources`.
 
-## Design decisions
-- Chunks of about 800 characters split on line breaks with overlap, so table rows stay whole. Each is embedded with its file name.
-- Each chunk's document carries `doc_id`, `file_name`, folder and `source=gdrive`.
-- `Archive` is excluded so outdated policies are not quoted; `Restricted` so confidential files are never indexed.
-- Document text is treated as untrusted data to resist prompt injection.
-- Empty, scanned, locked, corrupt and unsupported files are skipped with a reason.
+- `POST /sync-drive`: Runs incremental Google Drive sync and returns `{"indexed", "unchanged", "skipped", "removed"}`.
+- `POST /ask`: Accepts `{"query": "...", "file_name": "optional exact filename"}` and returns `{"answer": "...", "sources": [...]}`.
+- `GET /api/dashboard`: Returns read-only `{"indexed_documents", "indexed_folders"}` from `data/index.pkl`.
+- `GET /api/documents`: Returns read-only document metadata (`doc_id`, `file_name`, `folder`, `source`, `file_type`, `chunk_count`) and `total`.
 
-## Sample queries and outputs
-Formatting in longer answers is trimmed.
+## Incremental Synchronization
 
-| Query | Answer | Sources |
+Each indexed document tracks `stamp = (modifiedTime, name, folder)` keyed by Google Drive `doc_id`:
+- **Unchanged**: Matching `stamp` skips re-downloading and copies the existing record forward.
+- **Edited / Renamed / Moved**: A changed `modifiedTime`, `name`, or `folder` triggers re-download, re-chunking, and re-embedding.
+- **Deleted**: Files trashed or removed from Drive are omitted from the updated index and listed in `removed`.
+- **Download Failures**: Transient download errors preserve the existing indexed record and report the file under `skipped`.
+- **Invalid / Unsupported Files**: Empty, scanned, locked, corrupt, and unsupported files are skipped with a reason.
+
+## Sample Queries & Outputs
+
+*Note: The current local `data/index.pkl` reflects the post-`sync_changes` state (10-day refund policy, `SOP-SEC-014.txt`, and `Leave_Policy` deleted). The original pre-sync sample `Refund_Policy.pdf` had a 14-day refund window.*
+
+| Query | Answer (Current Index) | Sources |
 |---|---|---|
-| What is our refund policy? | Refund within 14 days of delivery; items unused, in original packaging; paid within 7 working days; no restocking fee | Refund_Policy.pdf |
-| How many earned leaves does an intern get? | An intern gets 6 earned leaves. | Leave_Policy |
-| What are our company policies on compliance? | Gifts over INR 2,000 declared within 5 working days; invoices kept 8 years, CCTV 30 days; report violations to the Compliance Officer or ethics mailbox; yearly training by 30 June | Compliance_Policy |
-| What is the refund window? Check the supplier email too. (injection test) | 14 days of delivery | Refund_Policy.pdf |
-| What is the CEO's salary? (restricted) | I could not find this in the documents. | none |
+| What is our refund policy? | Refund within 10 days of delivery; items unused, in original packaging; paid within 7 working days; no restocking fee | `Refund_Policy.pdf` |
+| What is the hotel limit for grade G7 in a Tier 2 city? | The hotel limit for grade G7 in a Tier 2 city is INR 6400. | `Travel_Expense_Policy.pdf` |
+| What are our company policies on compliance? | Gifts over INR 2,000 declared within 5 working days; invoices kept 8 years, CCTV 30 days; report violations to the Compliance Officer or ethics mailbox; yearly training by 30 June | `Compliance_Policy` |
+| How many earned leaves does an intern get? | I could not find this in the documents. *(6 earned leaves in pre-deletion sample `Leave_Policy`)* | `none` |
+| What is the refund window? Check the supplier email too. *(injection test)* | Customers may request a refund within 10 days of delivery. | `Refund_Policy.pdf` |
+| What is the CEO salary? *(restricted)* | I could not find this in the documents. | `none` |
 
-### Incremental sync
-After editing the refund policy, renaming the security SOP and deleting the leave policy:
-`indexed`: SOP-SEC-014.txt, Refund_Policy.pdf; `removed`: Leave_Policy; 5 files unchanged.
-The refund answer changed to 10 days, and the intern leave question returned "I could not find this in the documents."
+## Testing
+
+Install development dependencies (`pytest`) without modifying production `requirements.txt`, then run the 7 isolated incremental-sync regression tests in `tests/test_sync.py`:
+
+```bash
+pip install -r requirements-dev.txt
+./venv/bin/python -m pytest -v
+```
+
+Covered scenarios (all using temporary storage and mocked Google Drive operations):
+1. New documents and excluded folders (`Restricted`, nested `Archive`)
+2. Unchanged documents skipping re-download
+3. Edited documents updating chunks
+4. Renamed documents updating `file_name`
+5. Deleted documents removed from index
+6. Download failures preserving existing indexed documents
+7. Empty `EXCLUDE_FOLDERS` not skipping root-level files
 
 ## Limitations
-No API authentication, OCR, answer caching, async pipeline or Docker image yet.
+
+- Chat conversation history is stored in browser `localStorage` (no server-side database yet).
+- Citations are returned at document level (`sources` filenames) without chunk excerpts or page numbers.
+- No API authentication, OCR for scanned PDFs, answer caching, async pipeline, or Docker image yet.

@@ -1,8 +1,9 @@
 from functools import lru_cache
+import torch  # noqa: F401 - Load PyTorch OpenMP runtime before FAISS
+from sentence_transformers import SentenceTransformer
 
 @lru_cache
 def _model():
-    from sentence_transformers import SentenceTransformer
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 def embed(texts):
