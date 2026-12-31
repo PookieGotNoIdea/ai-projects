@@ -2,6 +2,12 @@
 
 A local AI-powered knowledge workspace that indexes documents from a Google Drive folder and answers questions grounded in those documents with source citations.
 
+## 🎬 Project Demo
+
+**Demo Video:** [Watch the Drive RAG Assistant Demo](https://drive.google.com/drive/folders/11XCMnl-8BC-rrekxwih7ZdQ1W-767d8o?usp=sharing)
+
+The folder contains the project demonstration video and walkthrough materials.
+
 ## Architecture
 
 1. **Google Drive Connector (`connectors/gdrive.py`)**: Authenticates via a Google service account (`GOOGLE_APPLICATION_CREDENTIALS`) and recursively lists non-trashed files in `DRIVE_FOLDER_ID`.
